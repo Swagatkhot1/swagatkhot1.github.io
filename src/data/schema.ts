@@ -6,7 +6,18 @@ const assetUrl = z.string().refine(
 );
 
 const imageList = z
-  .array(z.object({ src: assetUrl, alt: z.string().min(1) }))
+  .array(
+    z.object({
+      src: assetUrl,
+      alt: z.string().min(1),
+      /**
+       * How the still fills its panel. "cover" crops to fill and is right for
+       * most photos; "contain" letterboxes so nothing is sliced off, for shots
+       * where the whole frame is the point — a poster board, a diagram.
+       */
+      fit: z.enum(["cover", "contain"]).optional(),
+    }),
+  )
   .optional();
 
 /** Silent looping demo clip, used as the card's cover in place of a still. */

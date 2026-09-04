@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import BlurFade from "@/components/magicui/blur-fade";
 import { siteContent } from "@/data/site-content";
@@ -9,9 +17,8 @@ import {
 } from "@/components/timeline";
 import { sectionIndex } from "@/lib/sections";
 import { withBase } from "@/lib/base";
-import { Icons, type IconProps } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { ArrowUpRight, ChevronDown, Mail } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Expand, X } from "lucide-react";
 
 const BLUR_FADE_DELAY = 0.05;
 
@@ -87,7 +94,6 @@ function Collapsible({
 }
 
 const {
-  basics,
   about,
   experience,
   research,
@@ -98,12 +104,10 @@ const {
   certifications,
 } = siteContent;
 
-const linkIcons: Record<string, (props: IconProps) => React.ReactNode> = {
-  github: Icons.github,
-  linkedin: Icons.linkedin,
-};
-
 type Metric = { value: string; label: string };
+
+/** How many project cards show before the "View more" toggle. */
+const VISIBLE_PROJECTS = 4;
 
 /* -------------------------------------------------------------------------- */
 /*  Shared editorial primitives                                               */
@@ -263,7 +267,35 @@ function Section({
 }
 
 /** Headline numbers set as display type, framed by hairlines. */
-function Metrics({ metrics }: { metrics: Metric[] }) {
+function Metrics({
+  metrics,
+  compact = false,
+}: {
+  metrics: Metric[];
+  compact?: boolean;
+}) {
+  // Grid cards cannot spare the ~60px a stacked, ruled-off figure costs, so
+  // there the number sits on one line beside its label.
+  if (compact) {
+    return (
+      <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        {metrics.map((metric) => (
+          <div
+            key={metric.label}
+            className="flex flex-row-reverse items-baseline gap-1.5"
+          >
+            <dt className="font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
+              {metric.label}
+            </dt>
+            <dd className="font-serif text-lg leading-none tracking-tight text-brand">
+              {metric.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+
   return (
     <dl className="flex flex-wrap gap-x-10 gap-y-4 border-y border-border py-4">
       {metrics.map((metric) => (
@@ -281,15 +313,29 @@ function Metrics({ metrics }: { metrics: Metric[] }) {
 }
 
 /** Bullets with a hairline dash marker instead of a disc. */
-function Bullets({ items }: { items: readonly string[] }) {
+function Bullets({
+  items,
+  compact = false,
+}: {
+  items: readonly string[];
+  compact?: boolean;
+}) {
   // Font-size lives on the list so `max-w-measure` (an em value) resolves
   // against the bullet copy rather than the inherited body size.
   return (
-    <ul className="max-w-measure space-y-2.5 text-[0.95rem]">
+    <ul
+      className={cn(
+        "max-w-measure",
+        compact ? "space-y-2 text-[0.85rem]" : "space-y-2.5 text-[0.95rem]",
+      )}
+    >
       {items.map((item) => (
         <li
           key={item}
-          className="relative pl-6 leading-relaxed text-muted-foreground"
+          className={cn(
+            "relative text-muted-foreground",
+            compact ? "pl-5 leading-snug" : "pl-6 leading-relaxed",
+          )}
         >
           <span
             aria-hidden="true"
@@ -302,15 +348,138 @@ function Bullets({ items }: { items: readonly string[] }) {
   );
 }
 
-function Tag({ children }: { children: React.ReactNode }) {
+function Tag({
+  children,
+  compact = false,
+}: {
+  children: React.ReactNode;
+  compact?: boolean;
+}) {
   return (
-    <span className="rounded-full border border-border px-2.5 py-1 font-mono text-label uppercase tracking-[0.12em] text-muted-foreground">
+    <span
+      className={cn(
+        "rounded-full border border-border font-mono uppercase tracking-[0.12em] text-muted-foreground",
+        compact ? "px-2 py-0.5 text-label-sm" : "px-2.5 py-1 text-label",
+      )}
+    >
       {children}
     </span>
   );
 }
 
-function ImageGallery({ images }: { images: { src: string; alt: string }[] }) {
+/* -------------------------------------------------------------------------- */
+/*  Lightbox                                                                  */
+/* -------------------------------------------------------------------------- */
+
+type Shot = { src: string; alt: string; fit?: "cover" | "contain" };
+
+/**
+ * Cards crop their stills to keep the grid even, so the full frame needs
+ * somewhere to go. Any thumbnail can hand an image to this overlay.
+ */
+const LightboxContext = createContext<(image: Shot) => void>(() => {});
+
+function useLightbox() {
+  return useContext(LightboxContext);
+}
+
+function Lightbox({ image, onClose }: { image: Shot; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+
+    // The page behind must not scroll under the overlay.
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+
+  // Cards carry a hover transform, which would make a `fixed` child position
+  // against the card instead of the viewport — so this mounts on the body.
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={image.alt}
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 p-4 backdrop-blur-sm sm:p-10"
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close image"
+        className="absolute right-4 top-4 inline-flex size-10 items-center justify-center rounded-full border border-border bg-card/80 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <X className="size-4" />
+      </button>
+
+      <figure
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-full max-w-5xl flex-col items-center gap-4"
+      >
+        <img
+          src={withBase(image.src)}
+          alt={image.alt}
+          className="min-h-0 max-w-full rounded-lg border border-border object-contain"
+        />
+        <figcaption className="max-w-measure text-center text-[0.9rem] leading-relaxed text-muted-foreground">
+          {image.alt}
+        </figcaption>
+      </figure>
+    </div>,
+    document.body,
+  );
+}
+
+/** Thumbnail that opens the full frame in the lightbox. */
+function Thumbnail({
+  image,
+  className,
+  imageClassName,
+}: {
+  image: Shot;
+  className?: string;
+  imageClassName?: string;
+}) {
+  const open = useLightbox();
+
+  return (
+    <button
+      type="button"
+      onClick={() => open(image)}
+      aria-label={`View full image: ${image.alt}`}
+      className={cn(
+        "group/shot relative block overflow-hidden bg-muted/30",
+        className,
+      )}
+    >
+      <img
+        src={withBase(image.src)}
+        alt={image.alt}
+        loading="lazy"
+        className={cn(
+          "size-full transition-transform duration-300 group-hover/shot:scale-[1.02]",
+          image.fit === "contain" ? "object-contain" : "object-cover",
+          imageClassName,
+        )}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-2 right-2 inline-flex size-7 items-center justify-center rounded-full border border-border bg-card/85 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover/shot:opacity-100"
+      >
+        <Expand className="size-3" />
+      </span>
+    </button>
+  );
+}
+
+function ImageGallery({ images }: { images: Shot[] }) {
   return (
     <div
       className={cn(
@@ -319,12 +488,10 @@ function ImageGallery({ images }: { images: { src: string; alt: string }[] }) {
       )}
     >
       {images.map((image) => (
-        <img
+        <Thumbnail
           key={image.src}
-          src={withBase(image.src)}
-          alt={image.alt}
-          loading="lazy"
-          className="h-auto w-full max-w-full rounded-md border border-border object-cover"
+          image={image}
+          className="h-36 w-full rounded-md border border-border"
         />
       ))}
     </div>
@@ -643,14 +810,7 @@ function ProjectCover({
   }
 
   if (cover) {
-    return (
-      <img
-        src={withBase(cover.src)}
-        alt={cover.alt}
-        loading="lazy"
-        className={cn("w-full object-cover", className)}
-      />
-    );
+    return <Thumbnail image={cover} className={cn("w-full", className)} />;
   }
 
   return (
@@ -718,6 +878,12 @@ function ProjectCard({
     ? (project.images ?? [])
     : (project.images ?? []).slice(1);
 
+  // Grid cards sit in a ~360px column, where a third bullet costs another
+  // four lines. The detail is still on the résumé; the card is a summary.
+  const highlights = featured
+    ? project.highlights
+    : project.highlights.slice(0, 2);
+
   return (
     <article
       className={cn(
@@ -732,15 +898,20 @@ function ProjectCard({
           "shrink-0 border-border",
           featured
             ? "border-b sm:h-auto sm:w-2/5 sm:border-b-0 sm:border-r"
-            : "h-32 border-b",
+            : "h-24 border-b",
           // Stacked above the copy, the cover is a wide letterbox. Phone-shot
           // clips are portrait, so give them room instead of slicing a band
           // out of the middle.
-          featured && (project.video ? "h-72 sm:h-auto" : "h-44"),
+          featured && (project.video ? "h-56 sm:h-auto" : "h-40"),
         )}
       />
 
-      <div className="flex flex-1 flex-col gap-3.5 p-6">
+      <div
+        className={cn(
+          "flex flex-1 flex-col p-5",
+          featured ? "gap-3" : "gap-2.5",
+        )}
+      >
         <div className="flex items-center gap-3">
           <span className="font-mono text-label tabular-nums tracking-[0.16em] text-muted-foreground">
             {String(index + 1).padStart(2, "0")}
@@ -755,29 +926,38 @@ function ProjectCard({
         <h3
           className={cn(
             "font-serif leading-tight tracking-tight",
-            featured ? "text-3xl" : "text-xl",
+            featured ? "text-2xl" : "text-lg",
           )}
         >
           {project.name}
         </h3>
 
-        <p className="text-[0.95rem] leading-relaxed text-muted-foreground">
+        <p
+          className={cn(
+            "text-muted-foreground",
+            featured
+              ? "text-[0.95rem] leading-relaxed"
+              : "text-[0.9rem] leading-snug",
+          )}
+        >
           {project.blurb}
         </p>
 
-        {project.highlights.length > 0 && (
-          <Bullets items={project.highlights} />
+        {highlights.length > 0 && (
+          <Bullets items={highlights} compact={!featured} />
         )}
 
         {project.metrics && project.metrics.length > 0 && (
-          <Metrics metrics={project.metrics} />
+          <Metrics metrics={project.metrics} compact={!featured} />
         )}
 
         {gallery.length > 0 && <ImageGallery images={gallery} />}
 
         <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
           {project.stack.map((item) => (
-            <Tag key={item}>{item}</Tag>
+            <Tag key={item} compact={!featured}>
+              {item}
+            </Tag>
           ))}
         </div>
 
@@ -798,251 +978,244 @@ export default function HomePage() {
     { label: "Tools", items: skills.tools },
   ].filter((group) => group.items.length > 0);
 
-  const featured = projects.filter((project) => project.featured);
-  const rest = projects.filter((project) => !project.featured);
+  const [showAllProjects, setShowAllProjects] = useState(false);
+  const [lightbox, setLightbox] = useState<Shot | null>(null);
+
+  // Cards are in priority order, so the tail is what folds away.
+  const shownProjects = showAllProjects
+    ? projects
+    : projects.slice(0, VISIBLE_PROJECTS);
+  const foldedCount = projects.length - VISIBLE_PROJECTS;
+
+  const featured = shownProjects.filter((project) => project.featured);
+  const rest = shownProjects.filter((project) => !project.featured);
 
   return (
-    <main className="flex flex-col gap-20 sm:gap-24 lg:gap-28 xl:gap-32">
-      <Section id="about" title="About" kicker="Who I am" delay={BLUR_FADE_DELAY}>
-        <About />
-      </Section>
-
-      {experience.length > 0 && (
-        <Section id="experience" title="Experience" kicker="Where I've worked">
-          <EntryTimeline entries={experience} detailsOnHover />
-        </Section>
+    <LightboxContext.Provider value={setLightbox}>
+      {lightbox && (
+        <Lightbox image={lightbox} onClose={() => setLightbox(null)} />
       )}
-
-      {research.length > 0 && (
-        <Section id="research" title="Research" kicker="Undergraduate research">
-          <EntryTimeline entries={research} detailsOnHover />
+      <main className="flex flex-col gap-20 sm:gap-24 lg:gap-28 xl:gap-32">
+        <Section id="about" title="About" kicker="Who I am" delay={BLUR_FADE_DELAY}>
+          <About />
         </Section>
-      )}
 
-      {projects.length > 0 && (
-        <Section
-          id="projects"
-          title="Projects"
-          kicker={`${projects.length} selected`}
-        >
-          <div className="flex flex-col gap-4">
-            {featured.map((project, i) => (
-              <BlurFade inView key={project.name} delay={BLUR_FADE_DELAY * i}>
-                <ProjectCard project={project} index={i} featured />
-              </BlurFade>
-            ))}
+        {experience.length > 0 && (
+          <Section id="experience" title="Experience" kicker="Where I've worked">
+            <EntryTimeline entries={experience} detailsOnHover />
+          </Section>
+        )}
 
-            {rest.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {rest.map((project, i) => (
-                  <BlurFade
-                    inView
-                    key={project.name}
-                    delay={BLUR_FADE_DELAY * i}
-                    className="flex"
-                  >
-                    <ProjectCard
-                      project={project}
-                      index={featured.length + i}
-                    />
-                  </BlurFade>
-                ))}
-              </div>
-            )}
-          </div>
-        </Section>
-      )}
+        {research.length > 0 && (
+          <Section id="research" title="Research" kicker="Undergraduate research">
+            <EntryTimeline entries={research} detailsOnHover />
+          </Section>
+        )}
 
-      {education.length > 0 && (
-        <Section id="education" title="Education" kicker="In progress">
-          <div className="flex flex-col gap-6">
-            {education.map((entry) => (
-              <BlurFade inView key={entry.school}>
-                <article className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-border p-6">
-                  <div className="flex min-w-0 items-start gap-4">
-                    {entry.logo && (
-                      <img
-                        src={withBase(entry.logo)}
-                        alt={entry.logoAlt ?? `${entry.school} logo`}
-                        className="size-11 shrink-0 rounded-full border border-border bg-white object-contain p-1.5"
+        {projects.length > 0 && (
+          <Section
+            id="projects"
+            title="Projects"
+            kicker={`${projects.length} selected`}
+          >
+            <div className="flex flex-col gap-4">
+              {featured.map((project, i) => (
+                <BlurFade inView key={project.name} delay={BLUR_FADE_DELAY * i}>
+                  <ProjectCard project={project} index={i} featured />
+                </BlurFade>
+              ))}
+
+              {rest.length > 0 && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {rest.map((project, i) => (
+                    <BlurFade
+                      inView
+                      key={project.name}
+                      delay={BLUR_FADE_DELAY * i}
+                      className="flex"
+                    >
+                      <ProjectCard
+                        project={project}
+                        index={featured.length + i}
                       />
-                    )}
-                    <div className="min-w-0">
-                      {entry.url ? (
-                        <a
-                          href={entry.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-serif text-2xl leading-tight tracking-tight underline-offset-[6px] hover:underline"
-                        >
-                          {entry.school}
-                        </a>
-                      ) : (
-                        <h3 className="font-serif text-2xl leading-tight tracking-tight">
-                          {entry.school}
-                        </h3>
-                      )}
-                      <p className="mt-1.5 text-[0.95rem] text-foreground/75">
-                        {entry.degree}
-                      </p>
-                      {(entry.standing || entry.gpa) && (
-                        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
-                          {entry.standing && <span>{entry.standing}</span>}
-                          {/* A dot, not a slash: the GPA already reads
-                              "3.81 / 4.00" and a second slash blurs the two. */}
-                          {entry.standing && entry.gpa && (
-                            <span aria-hidden="true" className="text-border">
-                              &middot;
-                            </span>
-                          )}
-                          {entry.gpa && <span>GPA {entry.gpa}</span>}
-                        </p>
-                      )}
-                      {entry.coursework.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {entry.coursework.map((course) => (
-                            <Tag key={course}>{course}</Tag>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <time className="shrink-0 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
-                    {entry.start ? `${entry.start} — ${entry.end}` : entry.end}
-                  </time>
-                </article>
-              </BlurFade>
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {skillGroups.length > 0 && (
-        <Section id="skills" title="Skills" kicker="What I work with">
-          <dl className="flex flex-col">
-            {skillGroups.map((group) => (
-              <BlurFade inView key={group.label}>
-                <div className="grid grid-cols-1 gap-x-8 gap-y-3 border-t border-border py-6 sm:grid-cols-[9rem_1fr]">
-                  <dt className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
-                    {group.label}
-                  </dt>
-                  <dd className="flex flex-wrap gap-1.5">
-                    {group.items.map((item) => (
-                      <Tag key={item}>{item}</Tag>
-                    ))}
-                  </dd>
+                    </BlurFade>
+                  ))}
                 </div>
-              </BlurFade>
-            ))}
-          </dl>
-        </Section>
-      )}
+              )}
 
-      {awards.length + certifications.length > 0 && (
-        <Section
-          id="credentials"
-          title="Credentials"
-          kicker="Awards & certifications"
-        >
-          <div className="grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2">
-            {awards.length > 0 && (
-              <BlurFade inView>
-                <h3 className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
-                  Awards
-                </h3>
-                <ul className="mt-5 flex flex-col">
-                  {awards.map((award) => (
-                    <li
-                      key={award.name}
-                      className="border-t border-border py-4 last:border-b"
-                    >
-                      <p className="font-serif text-xl leading-tight tracking-tight">
-                        {award.name}
-                      </p>
-                      <p className="mt-1.5 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
-                        {award.org}
-                        {award.date && ` · ${award.date}`}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </BlurFade>
-            )}
-
-            {certifications.length > 0 && (
-              <BlurFade inView delay={BLUR_FADE_DELAY}>
-                <h3 className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
-                  Certifications
-                </h3>
-                <ul className="mt-5 flex flex-col">
-                  {certifications.map((certification) => (
-                    <li
-                      key={certification.name}
-                      className="border-t border-border py-4 last:border-b"
-                    >
-                      {certification.url ? (
-                        <a
-                          href={certification.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="group inline-flex items-center gap-1.5 font-serif text-xl leading-tight tracking-tight underline-offset-[6px] hover:underline"
-                        >
-                          {certification.name}
-                          <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                        </a>
-                      ) : (
-                        <p className="font-serif text-xl leading-tight tracking-tight">
-                          {certification.name}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </BlurFade>
-            )}
-          </div>
-        </Section>
-      )}
-
-      <Section id="contact" title="Contact" kicker="Say hello">
-        <BlurFade inView>
-          <div className="rounded-lg border border-border px-6 py-14 text-center sm:px-10 sm:py-20">
-            <p className="font-mono text-label uppercase tracking-[0.18em] text-muted-foreground">
-              Open to software engineering opportunities
-            </p>
-            <p className="mx-auto mt-6 max-w-lg text-pretty font-serif text-4xl leading-[1.08] tracking-tight sm:text-5xl">
-              Let's build something{" "}
-              <span className="italic text-brand">worth using.</span>
-            </p>
-            <a
-              href={`mailto:${basics.email}`}
-              className="mt-9 inline-flex items-center gap-2.5 rounded-full bg-primary px-6 py-3 font-mono text-label-lg uppercase tracking-[0.14em] text-primary-foreground transition-opacity hover:opacity-85"
-            >
-              <Mail className="size-3.5" />
-              {basics.email}
-            </a>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-              {basics.links.map((link) => {
-                const LinkIcon =
-                  linkIcons[link.label.toLowerCase()] ?? Icons.globe;
-                return (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group inline-flex items-center gap-2 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <LinkIcon className="size-3.5" />
-                    {link.label}
-                    <ArrowUpRight className="size-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                  </a>
-                );
-              })}
+              {foldedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllProjects((open) => !open)}
+                  aria-expanded={showAllProjects}
+                  className="group mt-2 inline-flex items-center justify-center gap-2 self-center rounded-full border border-border px-5 py-2.5 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+                >
+                  {showAllProjects
+                    ? "Show fewer"
+                    : `View ${foldedCount} more project${foldedCount === 1 ? "" : "s"}`}
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 transition-transform duration-200",
+                      showAllProjects && "rotate-180",
+                    )}
+                  />
+                </button>
+              )}
             </div>
-          </div>
-        </BlurFade>
-      </Section>
-    </main>
+          </Section>
+        )}
+
+        {education.length > 0 && (
+          <Section id="education" title="Education" kicker="In progress">
+            <div className="flex flex-col gap-6">
+              {education.map((entry) => (
+                <BlurFade inView key={entry.school}>
+                  <article className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-border p-6">
+                    <div className="flex min-w-0 items-start gap-4">
+                      {entry.logo && (
+                        <img
+                          src={withBase(entry.logo)}
+                          alt={entry.logoAlt ?? `${entry.school} logo`}
+                          className="size-11 shrink-0 rounded-full border border-border bg-white object-contain p-1.5"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        {entry.url ? (
+                          <a
+                            href={entry.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-serif text-2xl leading-tight tracking-tight underline-offset-[6px] hover:underline"
+                          >
+                            {entry.school}
+                          </a>
+                        ) : (
+                          <h3 className="font-serif text-2xl leading-tight tracking-tight">
+                            {entry.school}
+                          </h3>
+                        )}
+                        <p className="mt-1.5 text-[0.95rem] text-foreground/75">
+                          {entry.degree}
+                        </p>
+                        {(entry.standing || entry.gpa) && (
+                          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
+                            {entry.standing && <span>{entry.standing}</span>}
+                            {/* A dot, not a slash: the GPA already reads
+                                "3.81 / 4.00" and a second slash blurs the two. */}
+                            {entry.standing && entry.gpa && (
+                              <span aria-hidden="true" className="text-border">
+                                &middot;
+                              </span>
+                            )}
+                            {entry.gpa && <span>GPA {entry.gpa}</span>}
+                          </p>
+                        )}
+                        {entry.coursework.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {entry.coursework.map((course) => (
+                              <Tag key={course}>{course}</Tag>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <time className="shrink-0 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
+                      {entry.start ? `${entry.start} — ${entry.end}` : entry.end}
+                    </time>
+                  </article>
+                </BlurFade>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        {skillGroups.length > 0 && (
+          <Section id="skills" title="Skills" kicker="What I work with">
+            <dl className="flex flex-col">
+              {skillGroups.map((group) => (
+                <BlurFade inView key={group.label}>
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-3 border-t border-border py-6 sm:grid-cols-[9rem_1fr]">
+                    <dt className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
+                      {group.label}
+                    </dt>
+                    <dd className="flex flex-wrap gap-1.5">
+                      {group.items.map((item) => (
+                        <Tag key={item}>{item}</Tag>
+                      ))}
+                    </dd>
+                  </div>
+                </BlurFade>
+              ))}
+            </dl>
+          </Section>
+        )}
+
+        {awards.length + certifications.length > 0 && (
+          <Section
+            id="credentials"
+            title="Credentials"
+            kicker="Awards & certifications"
+          >
+            <div className="grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2">
+              {awards.length > 0 && (
+                <BlurFade inView>
+                  <h3 className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
+                    Awards
+                  </h3>
+                  <ul className="mt-5 flex flex-col">
+                    {awards.map((award) => (
+                      <li
+                        key={award.name}
+                        className="border-t border-border py-4 last:border-b"
+                      >
+                        <p className="font-serif text-xl leading-tight tracking-tight">
+                          {award.name}
+                        </p>
+                        <p className="mt-1.5 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
+                          {award.org}
+                          {award.date && ` · ${award.date}`}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </BlurFade>
+              )}
+
+              {certifications.length > 0 && (
+                <BlurFade inView delay={BLUR_FADE_DELAY}>
+                  <h3 className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
+                    Certifications
+                  </h3>
+                  <ul className="mt-5 flex flex-col">
+                    {certifications.map((certification) => (
+                      <li
+                        key={certification.name}
+                        className="border-t border-border py-4 last:border-b"
+                      >
+                        {certification.url ? (
+                          <a
+                            href={certification.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="group inline-flex items-center gap-1.5 font-serif text-xl leading-tight tracking-tight underline-offset-[6px] hover:underline"
+                          >
+                            {certification.name}
+                            <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                          </a>
+                        ) : (
+                          <p className="font-serif text-xl leading-tight tracking-tight">
+                            {certification.name}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </BlurFade>
+              )}
+            </div>
+          </Section>
+        )}
+      </main>
+    </LightboxContext.Provider>
   );
 }

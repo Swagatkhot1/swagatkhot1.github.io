@@ -35,7 +35,6 @@ const candidates: { id: string; label: string; present: boolean }[] = [
     label: "Credentials",
     present: awards.length + certifications.length > 0,
   },
-  { id: "contact", label: "Contact", present: true },
 ];
 
 /**

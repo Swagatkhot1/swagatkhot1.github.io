@@ -9,7 +9,7 @@ export const education = [
     gpa: "3.81 / 4.00",
     logo: "/logos/ut-tennessee-t.png",
     logoAlt: "University of Tennessee logo",
-    end: "Expected May 2029",
+    end: "Expected Fall 2028",
     coursework: [],
   },
 ] satisfies Education[];

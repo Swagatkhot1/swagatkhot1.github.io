@@ -203,8 +203,9 @@ export default function Sidebar() {
             <Mail className="size-4" />
           </a>
           <ModeToggle />
+          {/* There is no Contact section any more, so this goes straight to mail. */}
           <a
-            href="#contact"
+            href={`mailto:${basics.email}`}
             className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-1.5 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
           >
             Get in touch

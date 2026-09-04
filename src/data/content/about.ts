@@ -2,8 +2,8 @@ import type { About } from "../schema";
 
 /** About section: opening lede, current-work blocks, and off-hours interests. */
 export const about = {
-  lede: "I'm Swagat — the name means welcome. I build software that starts with the person using it, and I like the problems where a better tool changes what someone can get done.",
-  ledeEmphasis: "welcome",
+  lede: "I'm Swagat. I automate the work that shouldn't need a person, and I build new things with software once it's out of the way.",
+  ledeEmphasis: "automate",
   blocks: [
     {
       label: "Research",
@@ -15,14 +15,25 @@ export const about = {
       lead: "AdviseAssist",
       text: "an Outlook add-in that helps university academic advisors work through student email. In process for a fall pilot.",
     },
+    {
+      label: "Tooling",
+      lead: "Claude and Cursor",
+      text: "I keep current with what AI tooling can actually do, and work these into how I build day to day.",
+    },
+    {
+      label: "Learning",
+      lead: "CodePath AI 201",
+      text: "enrolling now — I pick up a new skill whenever the next project needs one.",
+    },
   ],
   interestsLabel: "Off hours",
   interests: [
     "Basketball",
+    "Soccer",
     "Cricket",
     "Badminton",
     "Pickleball",
     "Table tennis",
-    "Lifting",
+    "Gym",
   ],
 } satisfies About;

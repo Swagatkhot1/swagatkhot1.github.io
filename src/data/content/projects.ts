@@ -1,18 +1,12 @@
 import type { Project } from "../schema";
 
 /**
- * Project cards. Set `featured: true` only when there is media worth a tall
- * panel; otherwise the card sits in the two-column grid.
+ * Project cards, in display order. The first few show on load and the rest sit
+ * behind the "View more" toggle (the cutoff is `VISIBLE_PROJECTS` in
+ * HomePage.tsx), so put the software work first. Set `featured: true` only when
+ * there is media worth a tall panel; otherwise the card sits in the grid.
  */
 export const projects = [
-  {
-    name: "Basketball Shot Detection & Trajectory Prediction",
-    blurb: "Follows a basketball through video footage and calls the shot before it lands.",
-    stack: ["OpenCV", "Polynomial Regression"],
-    highlights: [
-      "Tracks the ball frame by frame with OpenCV, fits its arc with polynomial regression, and classifies the shot outcome from that curve.",
-    ],
-  },
   {
     name: "Vol Wash",
     blurb: "A sensor that tells you which washers and dryers are actually free, in real time.",
@@ -26,15 +20,56 @@ export const projects = [
     images: [
       {
         src: "/projects/vol-wash-cover.jpg",
+        // The poster board is the subject, so the panel letterboxes rather
+        // than cropping the sides off it.
+        fit: "contain" as const,
         alt: "Vol Wash poster and live demo setup at the project showcase",
       },
+    ],
+  },
+  {
+    name: "Basketball Shot Detection & Trajectory Prediction",
+    blurb: "Follows a basketball through video footage and calls the shot before it lands.",
+    stack: ["Python", "OpenCV", "Polynomial Regression"],
+    highlights: [
+      "Tracks the ball frame by frame with OpenCV, fits its arc with polynomial regression, and classifies the shot outcome from that curve.",
+      "Predicts make or miss before the ball reaches the rim.",
+    ],
+  },
+  {
+    name: "Chess Nonprofit Site Redesign",
+    blurb: "A rebuilt site for a chess nonprofit, aimed at the parents and students who actually use it.",
+    stack: ["UI/UX", "Information Architecture"],
+    highlights: [
+      "Restructured the navigation into a clearer hierarchy and rebuilt the visual system on a consistent palette and type scale.",
+      "Made tournament information faster to find.",
+      "2nd place, Website Design, FBLA state level.",
+    ],
+    metrics: [{ value: "2nd", label: "FBLA state" }],
+  },
+  {
+    name: "Finance Tracker",
+    blurb: "A local-first desktop tracker for debit and credit spending, with no account to sign into.",
+    stack: ["Python", "Tkinter", "Matplotlib"],
+    highlights: [
+      "Persistent local storage for debit and credit transactions, with category-based spending breakdowns visualized in-app.",
+      "1st place, Coding & Programming, FBLA state level.",
+    ],
+    metrics: [{ value: "1st", label: "FBLA state" }],
+  },
+  {
+    name: "Resume Tracker",
+    blurb: "Zero-cost resume analysis: the same tool, moved off a paid API onto a local CLI.",
+    stack: ["Python", "Claude CLI"],
+    highlights: [
+      "Reworked an open-source resume tracker to run on a local Claude CLI instead of a paid API, so it costs nothing per request.",
+      "Added an AI assistant tab and wrote the layer that converts CLI output into the format the app expects.",
     ],
   },
   {
     name: "LED Clock Tower Circuit System (EF 152)",
     blurb: "An LED clock tower that shows the hour and ticks off the seconds in real time.",
     stack: ["Series/Parallel Circuits", "Kirchhoff's Laws"],
-    featured: true,
     highlights: [
       "Sized every component with series/parallel resistance analysis, then used Kirchhoff's laws to check the circuit behaved the way the math said it would.",
     ],
