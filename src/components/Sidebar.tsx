@@ -3,6 +3,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import { siteContent } from "@/data/site-content";
 import { Icons, type IconProps } from "@/components/icons";
 import { sections } from "@/lib/sections";
+import { OPEN_EVENT, navigateToSection } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import { ArrowUpRight, Mail } from "lucide-react";
 
@@ -11,74 +12,40 @@ const linkIcons: Record<string, (props: IconProps) => React.ReactNode> = {
   linkedin: Icons.linkedin,
 };
 
-/** Distance below the viewport top at which a section counts as "being read". */
-const READING_LINE = 96;
-
 /**
- * Tracks scroll position once and derives both the progress rule and the active
- * rail entry from it.
- *
- * Measuring positions directly (rather than accumulating IntersectionObserver
- * callbacks) keeps the highlight a pure function of scroll offset, so the very
- * first call on mount is already correct — which matters for hash deep-links
- * and for resizes that reflow section boundaries.
+ * Mirrors the open section of the accordion in `HomePage`. Starts on the first
+ * section to match what the page renders on the server, then follows the
+ * page's announcements.
  */
-function useScrollState() {
-  const [progress, setProgress] = useState(0);
-  const [active, setActive] = useState(sections[0]?.id ?? "");
+function useOpenSection() {
+  const [open, setOpen] = useState<string | null>(sections[0]?.id ?? null);
 
   useEffect(() => {
-    const update = () => {
-      const scrollable =
-        document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(scrollable > 0 ? window.scrollY / scrollable : 0);
+    // The two islands hydrate independently, so the page's first announcement
+    // can land before this listener exists. A deep link is the one case where
+    // the first open section is not the first section, and the hash says
+    // which it is.
+    const target = window.location.hash.slice(1);
+    if (sections.some((section) => section.id === target)) setOpen(target);
 
-      let current = sections[0]?.id ?? "";
-      for (const section of sections) {
-        const el = document.getElementById(section.id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top > READING_LINE) break;
-        current = section.id;
-      }
-
-      // On a tall viewport the trailing sections can never be scrolled up to
-      // the reading line, so they would never light up. Once the page bottom
-      // is reached, the reader is by definition in the last section.
-      const atBottom =
-        window.scrollY + window.innerHeight >=
-        document.documentElement.scrollHeight - 2;
-      if (atBottom) current = sections[sections.length - 1]?.id ?? current;
-
-      setActive(current);
+    const onOpen = (event: Event) => {
+      setOpen((event as CustomEvent<string | null>).detail);
     };
-
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, []);
 
-  return { progress, active };
+  return open;
 }
 
 export default function Sidebar() {
   const { basics } = siteContent;
-  const { progress, active } = useScrollState();
+  const active = useOpenSection();
   const [firstName, ...rest] = basics.name.split(" ");
   const lastName = rest.join(" ");
 
   return (
     <>
-      {/* Reading progress, pinned to the very top across the full viewport. */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-brand"
-        style={{ transform: `scaleX(${progress})` }}
-      />
-
       {/* Sticky rather than fixed: the rail travels with the centred shell in
           Layout.astro instead of anchoring itself to the viewport's left edge,
           while still holding position for the length of the page. */}
@@ -98,24 +65,20 @@ export default function Sidebar() {
               {lastName && (
                 <>
                   <br />
-                  <span className="italic text-brand">{lastName}</span>
+                  <span className="text-brand">{lastName}</span>
                 </>
               )}
             </a>
           </div>
 
-          <p className="max-w-sm text-pretty text-[0.95rem] leading-relaxed text-muted-foreground">
-            {basics.tagline}
-          </p>
-
           {/* Stacked rather than inline: at rail width the two clauses always
               wrapped, leaving a hairline separator dangling at the line end. */}
           <div className="flex flex-col gap-1.5 font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
             <p className="flex items-center gap-2.5">
-              <span className="relative flex size-1.5" aria-hidden="true">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand opacity-60" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-brand" />
-              </span>
+              <span
+                aria-hidden="true"
+                className="inline-flex size-1.5 rounded-full bg-brand"
+              />
               Open to opportunities
             </p>
             <p className="pl-4">{basics.location}</p>
@@ -142,6 +105,12 @@ export default function Sidebar() {
                 key={section.id}
                 href={`#${section.id}`}
                 aria-current={isActive ? "true" : undefined}
+                onClick={(event) => {
+                  // The accordion opens the target and scrolls once it has
+                  // swapped panels; a plain hash jump would land early.
+                  event.preventDefault();
+                  navigateToSection(section.id);
+                }}
                 className={cn(
                   "group flex shrink-0 items-center gap-3.5 rounded-md py-2.5 transition-colors lg:px-0",
                   isActive

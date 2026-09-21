@@ -9,7 +9,6 @@ export interface Section {
 
 const {
   experience,
-  research,
   projects,
   education,
   skills,
@@ -19,10 +18,6 @@ const {
 
 const candidates: { id: string; label: string; present: boolean }[] = [
   { id: "about", label: "About", present: true },
-  { id: "experience", label: "Experience", present: experience.length > 0 },
-  { id: "research", label: "Research", present: research.length > 0 },
-  { id: "projects", label: "Projects", present: projects.length > 0 },
-  { id: "education", label: "Education", present: education.length > 0 },
   {
     id: "skills",
     label: "Skills",
@@ -30,6 +25,9 @@ const candidates: { id: string; label: string; present: boolean }[] = [
       skills.languages.length + skills.frameworks.length + skills.tools.length >
       0,
   },
+  { id: "experience", label: "Experience", present: experience.length > 0 },
+  { id: "projects", label: "Projects", present: projects.length > 0 },
+  { id: "education", label: "Education", present: education.length > 0 },
   {
     id: "credentials",
     label: "Credentials",

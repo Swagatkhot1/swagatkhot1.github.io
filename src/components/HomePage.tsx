@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -15,7 +16,8 @@ import {
   TimelineItem,
   TimelineConnectItem,
 } from "@/components/timeline";
-import { sectionIndex } from "@/lib/sections";
+import { sectionIndex, sections } from "@/lib/sections";
+import { NAVIGATE_EVENT, announceOpenSection } from "@/lib/navigate";
 import { withBase } from "@/lib/base";
 import { cn } from "@/lib/utils";
 import { ArrowUpRight, ChevronDown, Expand, X } from "lucide-react";
@@ -23,14 +25,66 @@ import { ArrowUpRight, ChevronDown, Expand, X } from "lucide-react";
 const BLUR_FADE_DELAY = 0.05;
 
 /**
- * Hover-intent windows for the section peek. Collapsed headings stack close
- * together, so without a lead-in delay a pointer merely crossing the page
- * flutters several sections open and shut. The closing delay is the longer of
- * the two so that clipping a corner on the way to the content does not snap it
- * back down.
+ * Dwell before a hovered heading takes over as the open section. Collapsed
+ * headings stack close together, so without it a pointer merely crossing the
+ * page on its way somewhere flips several sections open in succession.
  */
-const PEEK_OPEN_MS = 110;
-const PEEK_CLOSE_MS = 240;
+const HOVER_OPEN_MS = 100;
+
+/** Panel height transition; the scroll anchor below runs for as long. */
+const COLLAPSE_MS = 450;
+
+/**
+ * Last pointer position seen by any section. Chromium re-dispatches pointer
+ * events under a *stationary* cursor whenever the page scrolls or reflows
+ * beneath it — which is exactly what happens when one section collapses and
+ * another opens. Only a pointer that has actually moved counts as hovering.
+ */
+const pointer = { x: NaN, y: NaN };
+
+function pointerMoved(event: React.PointerEvent): boolean {
+  const moved = event.clientX !== pointer.x || event.clientY !== pointer.y;
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+  return moved;
+}
+
+/**
+ * Keeps `el` at its current viewport position while the sections above it
+ * change height, by scrolling the page in step with the transition. Without
+ * this, opening a heading lower down collapses the one above it and yanks the
+ * heading just hovered (or tapped) up the screen, out from under the pointer.
+ * Returns a cancel function; the hold also gives up as soon as the reader
+ * scrolls on their own.
+ */
+function holdInPlace(el: HTMLElement, ms: number): () => void {
+  const top = el.getBoundingClientRect().top;
+  const start = performance.now();
+  let frame = 0;
+
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("wheel", stop);
+    window.removeEventListener("touchmove", stop);
+  };
+
+  const step = () => {
+    const delta = el.getBoundingClientRect().top - top;
+    if (Math.abs(delta) > 0.5) {
+      window.scrollBy({ top: delta, behavior: "instant" });
+    }
+    if (performance.now() - start < ms) {
+      frame = requestAnimationFrame(step);
+    } else {
+      stop();
+    }
+  };
+
+  window.addEventListener("wheel", stop, { passive: true });
+  window.addEventListener("touchmove", stop, { passive: true });
+  frame = requestAnimationFrame(step);
+  return stop;
+}
 
 /**
  * Height collapse that measures its children. CSS `0fr`→`1fr` transitions and
@@ -40,11 +94,14 @@ const PEEK_CLOSE_MS = 240;
 function Collapsible({
   id,
   open,
+  animate = true,
   className,
   children,
 }: {
   id?: string;
   open: boolean;
+  /** Off for one render to switch panels without the transition. */
+  animate?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -77,9 +134,10 @@ function Collapsible({
       className={cn("overflow-hidden", className)}
       style={{
         height: open ? height : 0,
-        transition: shouldReduceMotion
-          ? undefined
-          : "height 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
+        transition:
+          shouldReduceMotion || !animate
+            ? undefined
+            : `height ${COLLAPSE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
       }}
     >
       {/* `flow-root` establishes a block formatting context. Without it the
@@ -96,7 +154,6 @@ function Collapsible({
 const {
   about,
   experience,
-  research,
   projects,
   education,
   skills,
@@ -114,8 +171,8 @@ const VISIBLE_PROJECTS = 4;
 /* -------------------------------------------------------------------------- */
 
 /**
- * Numbered eyebrow + serif title + hairline rule running to the margin, doubling
- * as the disclosure control for its section.
+ * Numbered eyebrow + serif title, doubling as the disclosure control for its
+ * section.
  *
  * The button sits inside the `h2` rather than around it: a heading is flow
  * content and is not valid inside a button, and this is the shape assistive
@@ -125,16 +182,12 @@ const VISIBLE_PROJECTS = 4;
 function SectionHeading({
   id,
   title,
-  kicker,
   open,
-  pinned,
   onToggle,
 }: {
   id: string;
   title: string;
-  kicker?: string;
   open: boolean;
-  pinned: boolean;
   onToggle: () => void;
 }) {
   return (
@@ -144,28 +197,24 @@ function SectionHeading({
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         onClick={onToggle}
-        className="group flex w-full cursor-pointer items-baseline gap-4 text-left"
+        className="group flex w-full cursor-pointer items-baseline gap-4 py-6 text-left sm:py-7"
       >
-        <span className="font-mono text-label-lg tabular-nums tracking-[0.2em] text-brand">
+        <span className="font-mono text-label tabular-nums tracking-[0.2em] text-brand">
           {sectionIndex(id)}
         </span>
-        <span className="font-serif text-3xl leading-none tracking-tight transition-opacity group-hover:opacity-70 sm:text-4xl xl:text-[2.75rem]">
+        <span
+          className={cn(
+            "font-serif text-[1.85rem] leading-none tracking-tight transition-colors sm:text-[2.15rem]",
+            open ? "text-foreground" : "text-foreground/70 group-hover:text-foreground",
+          )}
+        >
           {title}
         </span>
-        <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        {kicker && (
-          <span className="hidden shrink-0 font-mono text-label uppercase tracking-[0.16em] text-muted-foreground sm:inline">
-            {kicker}
-          </span>
-        )}
-        {/* Brand colour is the only signal separating a pinned section from one
-            that is merely being peeked at, since both are simply open. */}
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            "size-4 shrink-0 self-center transition-transform duration-300 motion-reduce:transition-none",
-            open && "rotate-180",
-            pinned ? "text-brand" : "text-muted-foreground",
+            "ml-auto size-4 shrink-0 self-center transition-transform duration-300 motion-reduce:transition-none",
+            open ? "rotate-180 text-brand" : "text-muted-foreground/60",
           )}
         />
       </button>
@@ -174,12 +223,13 @@ function SectionHeading({
 }
 
 /**
- * Sections start collapsed. Pointing at one peeks it open, clicking pins it so
- * it survives the pointer leaving, and clicking again puts it away.
+ * One section is open at a time. Moving the pointer onto another heading hands
+ * the open slot to it; clicking or tapping a heading toggles it. The open
+ * state itself lives in `HomePage`, which is what makes it exclusive.
  *
- * The peek is deliberately pointer-only. Opening on focus as well would mean
- * tabbing through the page inflates all eight sections in turn, and keyboard
- * users already have Enter and Space on a real button.
+ * Hovering is deliberately pointer-only. Opening on focus as well would mean
+ * tabbing through the page inflates every section in turn, and keyboard users
+ * already have Enter and Space on a real button.
  *
  * Panel height is measured and animated via `Collapsible` — see that helper
  * for why CSS `fr` tracks and Motion's `height: "auto"` were not enough.
@@ -187,115 +237,164 @@ function SectionHeading({
 function Section({
   id,
   title,
-  kicker,
+  open,
+  animate,
+  onHover,
+  onToggle,
   children,
   delay = 0,
 }: {
   id: string;
   title: string;
-  kicker?: string;
+  open: boolean;
+  animate: boolean;
+  onHover: (id: string, el: HTMLElement) => void;
+  onToggle: (id: string, el: HTMLElement) => void;
   children: React.ReactNode;
   delay?: number;
 }) {
-  const [pinned, setPinned] = useState(false);
-  const [peeking, setPeeking] = useState(false);
-  const peekTimer = useRef<number | null>(null);
-  const open = pinned || peeking;
+  const ref = useRef<HTMLElement>(null);
+  const hoverTimer = useRef<number | null>(null);
+  // Set when a click puts the section away with the pointer still over it, so
+  // the next nudge of the mouse does not hover it straight back open. Cleared
+  // once the pointer leaves.
+  const hoverSuppressed = useRef(false);
 
-  const schedulePeek = (next: boolean, delayMs: number) => {
-    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeeking(next), delayMs);
+  const cancelHover = () => {
+    if (hoverTimer.current !== null) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
   };
 
-  useEffect(
-    () => () => {
-      if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
-    },
-    [],
-  );
-
-  // Following a rail link or a deep link has to pin the target, otherwise it
-  // scrolls to a heading with nothing underneath it.
-  useEffect(() => {
-    const pinIfTargeted = () => {
-      if (window.location.hash === `#${id}`) setPinned(true);
-    };
-    pinIfTargeted();
-    window.addEventListener("hashchange", pinIfTargeted);
-    return () => window.removeEventListener("hashchange", pinIfTargeted);
-  }, [id]);
+  useEffect(() => cancelHover, []);
 
   return (
     <section
       id={id}
-      className="scroll-mt-24"
-      onPointerEnter={(event) => {
-        // Touch fires enter on tap, which would race the click into pinning and
-        // then immediately unpinning. Peeking is a pointer affordance only.
-        if (event.pointerType === "mouse") schedulePeek(true, PEEK_OPEN_MS);
+      ref={ref}
+      className="scroll-mt-20 border-t border-border last:border-b"
+      onPointerMove={(event) => {
+        if (event.pointerType !== "mouse") return;
+        if (!pointerMoved(event)) return;
+        if (open || hoverSuppressed.current || hoverTimer.current !== null) {
+          return;
+        }
+        hoverTimer.current = window.setTimeout(() => {
+          hoverTimer.current = null;
+          if (ref.current) onHover(id, ref.current);
+        }, HOVER_OPEN_MS);
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") schedulePeek(false, PEEK_CLOSE_MS);
+        if (event.pointerType !== "mouse") return;
+        cancelHover();
+        hoverSuppressed.current = false;
       }}
     >
       <BlurFade inView delay={delay}>
         <SectionHeading
           id={id}
           title={title}
-          kicker={kicker}
           open={open}
-          pinned={pinned}
           onToggle={() => {
-            // Dropping the peek alongside the pin keeps the two from disagreeing:
-            // collapsing while the pointer is still inside would otherwise leave
-            // `peeking` true and the section stuck open.
-            setPinned((wasPinned) => !wasPinned);
-            setPeeking(false);
-            if (peekTimer.current !== null) {
-              window.clearTimeout(peekTimer.current);
-              peekTimer.current = null;
-            }
+            cancelHover();
+            if (open) hoverSuppressed.current = true;
+            if (ref.current) onToggle(id, ref.current);
           }}
         />
       </BlurFade>
 
-      <Collapsible id={`${id}-panel`} open={open}>
-        <div className="mt-8 xl:mt-10">{children}</div>
+      <Collapsible id={`${id}-panel`} open={open} animate={animate}>
+        <div className="pb-10 pt-1 sm:pb-12 sm:pt-2">{children}</div>
       </Collapsible>
     </section>
   );
 }
 
-/** Headline numbers set as display type, framed by hairlines. */
-function Metrics({
-  metrics,
-  compact = false,
-}: {
-  metrics: Metric[];
-  compact?: boolean;
-}) {
-  // Grid cards cannot spare the ~60px a stacked, ruled-off figure costs, so
-  // there the number sits on one line beside its label.
-  if (compact) {
-    return (
-      <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        {metrics.map((metric) => (
-          <div
-            key={metric.label}
-            className="flex flex-row-reverse items-baseline gap-1.5"
-          >
-            <dt className="font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
-              {metric.label}
-            </dt>
-            <dd className="font-serif text-lg leading-none tracking-tight text-brand">
-              {metric.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    );
-  }
+/**
+ * Owns which section is open. About starts open so a first visit lands on
+ * something rather than a bare index; from there the pointer, a tap, or the
+ * sidebar rail moves the open slot around.
+ */
+function useOpenSection() {
+  const [openId, setOpenId] = useState<string | null>(
+    sections[0]?.id ?? null,
+  );
+  // One render without the height transition, for rail navigation: the panels
+  // swap in place and then the page scrolls to the target, rather than the two
+  // motions fighting each other.
+  const [animate, setAnimate] = useState(true);
+  const [scrollTo, setScrollTo] = useState<{
+    id: string;
+    behavior: ScrollBehavior;
+  } | null>(null);
+  const hold = useRef<(() => void) | null>(null);
 
+  const releaseHold = () => {
+    hold.current?.();
+    hold.current = null;
+  };
+
+  /** Open `id` (or close everything) while keeping `anchor` where it is. */
+  const open = useCallback((id: string | null, anchor?: HTMLElement) => {
+    releaseHold();
+    if (anchor) hold.current = holdInPlace(anchor, COLLAPSE_MS + 100);
+    setOpenId(id);
+  }, []);
+
+  const jumpTo = useCallback((id: string, behavior: ScrollBehavior) => {
+    if (!sections.some((section) => section.id === id)) return;
+    releaseHold();
+    setAnimate(false);
+    setOpenId(id);
+    setScrollTo({ id, behavior });
+  }, []);
+
+  useEffect(() => {
+    const onNavigate = (event: Event) => {
+      jumpTo((event as CustomEvent<string>).detail, "smooth");
+    };
+    // A hash edited by hand still deep-links; the rail itself bypasses the
+    // hash (see `navigateToSection`).
+    const onHash = () => jumpTo(window.location.hash.slice(1), "instant");
+
+    onHash();
+    window.addEventListener(NAVIGATE_EVENT, onNavigate);
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      window.removeEventListener(NAVIGATE_EVENT, onNavigate);
+      window.removeEventListener("hashchange", onHash);
+      releaseHold();
+    };
+  }, [jumpTo]);
+
+  // The rail highlights whatever is open (see `announceOpenSection`).
+  useEffect(() => announceOpenSection(openId), [openId]);
+
+  // Runs after the panels have swapped, so the target is at its final height.
+  useEffect(() => {
+    if (!scrollTo) return;
+    document
+      .getElementById(scrollTo.id)
+      ?.scrollIntoView({ block: "start", behavior: scrollTo.behavior });
+    if (window.location.hash !== `#${scrollTo.id}`) {
+      history.replaceState(null, "", `#${scrollTo.id}`);
+    }
+    setScrollTo(null);
+    setAnimate(true);
+  }, [scrollTo]);
+
+  return {
+    openId,
+    animate,
+    onHover: (id: string, el: HTMLElement) => open(id, el),
+    onToggle: (id: string, el: HTMLElement) =>
+      open(openId === id ? null : id, el),
+  };
+}
+
+/** Headline numbers set as display type, framed by hairlines. */
+function Metrics({ metrics }: { metrics: Metric[] }) {
   return (
     <dl className="flex flex-wrap gap-x-10 gap-y-4 border-y border-border py-4">
       {metrics.map((metric) => (
@@ -313,29 +412,15 @@ function Metrics({
 }
 
 /** Bullets with a hairline dash marker instead of a disc. */
-function Bullets({
-  items,
-  compact = false,
-}: {
-  items: readonly string[];
-  compact?: boolean;
-}) {
+function Bullets({ items }: { items: readonly string[] }) {
   // Font-size lives on the list so `max-w-measure` (an em value) resolves
   // against the bullet copy rather than the inherited body size.
   return (
-    <ul
-      className={cn(
-        "max-w-measure",
-        compact ? "space-y-2 text-[0.85rem]" : "space-y-2.5 text-[0.95rem]",
-      )}
-    >
+    <ul className="max-w-measure space-y-2.5 text-[0.95rem]">
       {items.map((item) => (
         <li
           key={item}
-          className={cn(
-            "relative text-muted-foreground",
-            compact ? "pl-5 leading-snug" : "pl-6 leading-relaxed",
-          )}
+          className="relative pl-6 leading-relaxed text-muted-foreground"
         >
           <span
             aria-hidden="true"
@@ -348,23 +433,57 @@ function Bullets({
   );
 }
 
-function Tag({
-  children,
-  compact = false,
-}: {
-  children: React.ReactNode;
-  compact?: boolean;
-}) {
+function Tag({ children }: { children: React.ReactNode }) {
   return (
-    <span
-      className={cn(
-        "rounded-full border border-border font-mono uppercase tracking-[0.12em] text-muted-foreground",
-        compact ? "px-2 py-0.5 text-label-sm" : "px-2.5 py-1 text-label",
-      )}
-    >
+    <span className="rounded-full border border-border px-2.5 py-1 font-mono text-label uppercase tracking-[0.12em] text-muted-foreground">
       {children}
     </span>
   );
+}
+
+/**
+ * Chevron that opens a row's details. The header around it is the real click
+ * target; this is the control assistive tech sees, so it carries the state.
+ */
+function RowToggle({
+  open,
+  panelId,
+  label,
+  onToggle,
+}: {
+  open: boolean;
+  panelId: string;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={panelId}
+      aria-label={open ? `Hide details for ${label}` : `Show details for ${label}`}
+      onClick={(event) => {
+        // The header already toggles; a second toggle from the bubbled click
+        // would cancel it out.
+        event.stopPropagation();
+        onToggle();
+      }}
+      className="mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors group-hover/row:border-foreground/25 group-hover/row:text-foreground"
+    >
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          "size-3.5 transition-transform duration-300 motion-reduce:transition-none",
+          open && "rotate-180 text-brand",
+        )}
+      />
+    </button>
+  );
+}
+
+/** Stable DOM id for a row's panel, from its title. */
+function panelIdFor(...parts: string[]) {
+  return parts.join("-").replace(/\W+/g, "-").toLowerCase();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -491,7 +610,10 @@ function ImageGallery({ images }: { images: Shot[] }) {
         <Thumbnail
           key={image.src}
           image={image}
-          className="h-36 w-full rounded-md border border-border"
+          className={cn(
+            "w-full rounded-md border border-border",
+            images.length > 1 ? "h-36" : "h-56 sm:h-72",
+          )}
         />
       ))}
     </div>
@@ -514,7 +636,7 @@ function Lede({ text, emphasis }: { text: string; emphasis?: string }) {
     ) : (
       <>
         {text.slice(0, at)}
-        <em className="italic text-brand">{emphasis}</em>
+        <em className="not-italic font-normal text-brand">{emphasis}</em>
         {text.slice(at + emphasis!.length)}
       </>
     );
@@ -530,18 +652,18 @@ function Lede({ text, emphasis }: { text: string; emphasis?: string }) {
   );
 }
 
-/** Lede, then current-work cards, then off-hours as a separate closing line. */
+/** Lede, then current-work as ruled rows, then off-hours as a closing line. */
 function About() {
   return (
     <div className="flex flex-col gap-10">
       <Lede text={about.lede} emphasis={about.ledeEmphasis} />
 
       {about.blocks.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-3">
           {about.blocks.map((block) => (
             <article
               key={block.label}
-              className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-6"
+              className="flex flex-col gap-2 border-t border-border py-5"
             >
               <p className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
                 {block.label}
@@ -560,7 +682,7 @@ function About() {
       )}
 
       {about.interests.length > 0 && (
-        <div className="border-t border-border pt-6">
+        <div className="border-t border-border pt-5">
           <p className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
             {about.interestsLabel}
           </p>
@@ -583,81 +705,34 @@ function About() {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Experience & research timeline                                            */
+/*  Experience timeline                                                       */
 /* -------------------------------------------------------------------------- */
 
-type TimelineEntry = (typeof experience)[number] | (typeof research)[number];
+type TimelineEntry = (typeof experience)[number];
 
-/**
- * Timeline rows can stay header-only until hovered (or tapped) when
- * `detailsOnHover` is set — used for Experience and Research.
- */
-function EntryTimeline({
-  entries,
-  detailsOnHover = false,
-}: {
-  entries: readonly TimelineEntry[];
-  detailsOnHover?: boolean;
-}) {
+function EntryTimeline({ entries }: { entries: readonly TimelineEntry[] }) {
   return (
-    <Timeline
-      className={cn(
-        "p-0",
-        detailsOnHover
-          ? "[--timeline-gap:1.75rem]"
-          : "[--timeline-gap:3rem]",
-      )}
-    >
+    <Timeline className="p-0 [--timeline-gap:2rem]">
       {entries.map((entry, index) => (
         <EntryRow
           key={`${entry.org}-${entry.role}`}
           entry={entry}
           index={index}
-          detailsOnHover={detailsOnHover}
         />
       ))}
     </Timeline>
   );
 }
 
-function EntryRow({
-  entry,
-  index,
-  detailsOnHover,
-}: {
-  entry: TimelineEntry;
-  index: number;
-  detailsOnHover: boolean;
-}) {
+/**
+ * Rows show only their header until clicked. Click, not hover: the section
+ * around them already opens on hover, and a second hover layer inside it made
+ * the timeline twitch as the pointer travelled down it.
+ */
+function EntryRow({ entry, index }: { entry: TimelineEntry; index: number }) {
   const isCurrent = /present/i.test(entry.end);
-  const [pinned, setPinned] = useState(false);
-  const [peeking, setPeeking] = useState(false);
-  const peekTimer = useRef<number | null>(null);
-  const detailsOpen = !detailsOnHover || pinned || peeking;
-
-  const schedulePeek = (next: boolean, delayMs: number) => {
-    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeeking(next), delayMs);
-  };
-
-  useEffect(
-    () => () => {
-      if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
-    },
-    [],
-  );
-
-  const details = (
-    <>
-      {entry.metrics && entry.metrics.length > 0 && (
-        <Metrics metrics={entry.metrics} />
-      )}
-      <Bullets items={entry.bullets} />
-      {entry.images && entry.images.length > 0 && (
-        <ImageGallery images={entry.images} />
-      )}
-    </>
-  );
+  const [open, setOpen] = useState(false);
+  const panelId = panelIdFor(entry.org, entry.role);
 
   return (
     <TimelineItem className="flex w-full items-start gap-5">
@@ -678,20 +753,15 @@ function EntryRow({
         delay={BLUR_FADE_DELAY * index}
         className="min-w-0 flex-1 pb-2"
       >
-        <article
-          className="flex flex-col gap-4"
-          onPointerEnter={(event) => {
-            if (detailsOnHover && event.pointerType === "mouse") {
-              schedulePeek(true, PEEK_OPEN_MS);
-            }
-          }}
-          onPointerLeave={(event) => {
-            if (detailsOnHover && event.pointerType === "mouse") {
-              schedulePeek(false, PEEK_CLOSE_MS);
-            }
-          }}
-        >
-          <header className="flex flex-col gap-1.5">
+        <article className="flex flex-col">
+          {/* The whole header is the click target; the chevron is the control
+              assistive tech sees, and the org link stops the click so it
+              still opens the site rather than the row. */}
+          <header
+            onClick={() => setOpen((was) => !was)}
+            className="group/row flex cursor-pointer items-start gap-4"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <time className="font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
                 {entry.start} — {entry.end}
@@ -704,74 +774,55 @@ function EntryRow({
               )}
             </div>
 
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                {entry.url ? (
-                  <a
-                    href={entry.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group inline-flex w-fit items-center gap-1.5 font-serif text-2xl leading-tight tracking-tight decoration-border underline-offset-[6px] hover:underline"
-                  >
-                    {entry.org}
-                    <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                  </a>
-                ) : (
-                  <h3 className="font-serif text-2xl leading-tight tracking-tight">
-                    {entry.org}
-                  </h3>
-                )}
-
-                <p className="mt-1.5 text-[0.95rem] text-foreground/75">
-                  {entry.role}
-                  {"location" in entry && entry.location && (
-                    <span className="text-muted-foreground">
-                      {" · "}
-                      {entry.location}
-                    </span>
-                  )}
-                </p>
-              </div>
-
-              {detailsOnHover && (
-                <button
-                  type="button"
-                  aria-expanded={detailsOpen}
-                  aria-label={
-                    detailsOpen
-                      ? `Hide details for ${entry.org}`
-                      : `Show details for ${entry.org}`
-                  }
-                  onClick={() => {
-                    setPinned((wasPinned) => !wasPinned);
-                    setPeeking(false);
-                    if (peekTimer.current !== null) {
-                      window.clearTimeout(peekTimer.current);
-                      peekTimer.current = null;
-                    }
-                  }}
-                  className="mt-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand"
+            <div className="min-w-0">
+              {entry.url ? (
+                <a
+                  href={entry.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(event) => event.stopPropagation()}
+                  className="group inline-flex w-fit items-center gap-1.5 font-serif text-2xl leading-tight tracking-tight decoration-border underline-offset-[6px] hover:underline"
                 >
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      "size-3.5 transition-transform duration-300 motion-reduce:transition-none",
-                      detailsOpen && "rotate-180",
-                      pinned && "text-brand",
-                    )}
-                  />
-                </button>
+                  {entry.org}
+                  <ArrowUpRight className="size-3.5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                </a>
+              ) : (
+                <h3 className="font-serif text-2xl leading-tight tracking-tight">
+                  {entry.org}
+                </h3>
               )}
+
+              <p className="mt-1.5 text-[0.95rem] text-foreground/75">
+                {entry.role}
+                {"location" in entry && entry.location && (
+                  <span className="text-muted-foreground">
+                    {" · "}
+                    {entry.location}
+                  </span>
+                )}
+              </p>
             </div>
+            </div>
+
+            <RowToggle
+              open={open}
+              panelId={panelId}
+              label={entry.org}
+              onToggle={() => setOpen((was) => !was)}
+            />
           </header>
 
-          {detailsOnHover ? (
-            <Collapsible open={detailsOpen}>
-              <div className="flex flex-col gap-4 pt-1">{details}</div>
-            </Collapsible>
-          ) : (
-            details
-          )}
+          <Collapsible id={panelId} open={open}>
+            <div className="flex flex-col gap-4 pt-5">
+              {entry.metrics && entry.metrics.length > 0 && (
+                <Metrics metrics={entry.metrics} />
+              )}
+              <Bullets items={entry.bullets} />
+              {entry.images && entry.images.length > 0 && (
+                <ImageGallery images={entry.images} />
+              )}
+            </div>
+          </Collapsible>
         </article>
       </BlurFade>
     </TimelineItem>
@@ -781,62 +832,6 @@ function EntryRow({
 /* -------------------------------------------------------------------------- */
 /*  Projects                                                                  */
 /* -------------------------------------------------------------------------- */
-
-/** Screenshot when one exists; otherwise a ruled panel with a serif monogram. */
-function ProjectCover({
-  project,
-  className,
-}: {
-  project: (typeof projects)[number];
-  className?: string;
-}) {
-  const cover = project.images?.[0];
-
-  // A demo clip outranks a still: it fills the same panel and loops silently,
-  // so the poster frame is all a reduced-motion or slow connection ever shows.
-  if (project.video) {
-    return (
-      <video
-        src={withBase(project.video.src)}
-        poster={withBase(project.video.poster)}
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="metadata"
-        className={cn("w-full bg-muted object-cover object-top", className)}
-      />
-    );
-  }
-
-  if (cover) {
-    return <Thumbnail image={cover} className={cn("w-full", className)} />;
-  }
-
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        "relative flex w-full items-center justify-center overflow-hidden bg-muted/40",
-        className,
-      )}
-    >
-      <div
-        className="absolute inset-0 opacity-[0.5] dark:opacity-[0.35]"
-        style={{
-          backgroundImage:
-            "repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 9px)",
-          maskImage: "radial-gradient(120% 100% at 50% 0%, black, transparent)",
-          WebkitMaskImage:
-            "radial-gradient(120% 100% at 50% 0%, black, transparent)",
-        }}
-      />
-      <span className="relative font-serif text-5xl italic leading-none text-foreground/25">
-        {project.name.charAt(0)}
-      </span>
-    </div>
-  );
-}
 
 function ProjectLinks({ project }: { project: (typeof projects)[number] }) {
   const links = [
@@ -864,106 +859,99 @@ function ProjectLinks({ project }: { project: (typeof projects)[number] }) {
   );
 }
 
-function ProjectCard({
+/** Demo clip first when there is one, then the stills. */
+function ProjectMedia({ project }: { project: (typeof projects)[number] }) {
+  const images = project.images ?? [];
+  if (!project.video && images.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {project.video && (
+        <video
+          src={withBase(project.video.src)}
+          poster={
+            project.video.poster ? withBase(project.video.poster) : undefined
+          }
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="metadata"
+          // Phone clips are portrait; cropping from the top keeps the subject.
+          className="h-72 w-full rounded-md border border-border bg-muted object-cover object-top"
+        />
+      )}
+      {images.length > 0 && <ImageGallery images={images} />}
+    </div>
+  );
+}
+
+/**
+ * Same shape as an experience row: index in the gutter, name and blurb in
+ * the header, everything else behind a click.
+ */
+function ProjectRow({
   project,
   index,
-  featured = false,
 }: {
   project: (typeof projects)[number];
   index: number;
-  featured?: boolean;
 }) {
-  // Stills not already spent on the cover.
-  const gallery = project.video
-    ? (project.images ?? [])
-    : (project.images ?? []).slice(1);
-
-  // Grid cards sit in a ~360px column, where a third bullet costs another
-  // four lines. The detail is still on the résumé; the card is a summary.
-  const highlights = featured
-    ? project.highlights
-    : project.highlights.slice(0, 2);
+  const [open, setOpen] = useState(false);
+  const panelId = panelIdFor("project", project.name);
 
   return (
-    <article
-      className={cn(
-        "group flex overflow-hidden rounded-lg border border-border bg-card transition-all duration-300",
-        "hover:-translate-y-1 hover:border-foreground/25 hover:shadow-[0_18px_40px_-24px_rgb(0_0_0/0.35)]",
-        featured ? "flex-col sm:flex-row" : "flex-col",
-      )}
-    >
-      <ProjectCover
-        project={project}
-        className={cn(
-          "shrink-0 border-border",
-          featured
-            ? "border-b sm:h-auto sm:w-2/5 sm:border-b-0 sm:border-r"
-            : "h-24 border-b",
-          // Stacked above the copy, the cover is a wide letterbox. Phone-shot
-          // clips are portrait, so give them room instead of slicing a band
-          // out of the middle.
-          featured && (project.video ? "h-56 sm:h-auto" : "h-40"),
-        )}
-      />
-
-      <div
-        className={cn(
-          "flex flex-1 flex-col p-5",
-          featured ? "gap-3" : "gap-2.5",
-        )}
-      >
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-label tabular-nums tracking-[0.16em] text-muted-foreground">
+    <BlurFade inView delay={BLUR_FADE_DELAY * (index % 4)}>
+      <article className="border-t border-border py-6 first:border-t-0 first:pt-0">
+        <header
+          onClick={() => setOpen((was) => !was)}
+          className="group/row flex cursor-pointer items-start gap-5"
+        >
+          <span className="mt-2 w-6 shrink-0 font-mono text-label tabular-nums tracking-[0.16em] text-muted-foreground">
             {String(index + 1).padStart(2, "0")}
           </span>
-          {featured && (
-            <span className="rounded-full border border-brand/40 px-2 py-0.5 font-mono text-label-sm uppercase tracking-[0.14em] text-brand">
-              Featured
-            </span>
-          )}
-        </div>
 
-        <h3
-          className={cn(
-            "font-serif leading-tight tracking-tight",
-            featured ? "text-2xl" : "text-lg",
-          )}
-        >
-          {project.name}
-        </h3>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-serif text-2xl leading-tight tracking-tight">
+              {project.name}
+            </h3>
+            <p className="mt-1.5 max-w-measure text-[0.95rem] leading-relaxed text-foreground/75">
+              {project.blurb}
+            </p>
+          </div>
 
-        <p
-          className={cn(
-            "text-muted-foreground",
-            featured
-              ? "text-[0.95rem] leading-relaxed"
-              : "text-[0.9rem] leading-snug",
-          )}
-        >
-          {project.blurb}
-        </p>
+          <RowToggle
+            open={open}
+            panelId={panelId}
+            label={project.name}
+            onToggle={() => setOpen((was) => !was)}
+          />
+        </header>
 
-        {highlights.length > 0 && (
-          <Bullets items={highlights} compact={!featured} />
-        )}
+        <Collapsible id={panelId} open={open}>
+          {/* Indented to the header's text column: gutter width plus gap. */}
+          <div className="flex flex-col gap-5 pt-5 sm:pl-11">
+            <ProjectMedia project={project} />
 
-        {project.metrics && project.metrics.length > 0 && (
-          <Metrics metrics={project.metrics} compact={!featured} />
-        )}
+            {project.metrics && project.metrics.length > 0 && (
+              <Metrics metrics={project.metrics} />
+            )}
 
-        {gallery.length > 0 && <ImageGallery images={gallery} />}
+            {project.highlights.length > 0 && (
+              <Bullets items={project.highlights} />
+            )}
 
-        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
-          {project.stack.map((item) => (
-            <Tag key={item} compact={!featured}>
-              {item}
-            </Tag>
-          ))}
-        </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {project.stack.map((item) => (
+                <Tag key={item}>{item}</Tag>
+              ))}
+            </div>
 
-        <ProjectLinks project={project} />
-      </div>
-    </article>
+            <ProjectLinks project={project} />
+          </div>
+        </Collapsible>
+      </article>
+    </BlurFade>
   );
 }
 
@@ -980,6 +968,7 @@ export default function HomePage() {
 
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [lightbox, setLightbox] = useState<Shot | null>(null);
+  const { openId, animate, onHover, onToggle } = useOpenSection();
 
   // Cards are in priority order, so the tail is what folds away.
   const shownProjects = showAllProjects
@@ -987,68 +976,64 @@ export default function HomePage() {
     : projects.slice(0, VISIBLE_PROJECTS);
   const foldedCount = projects.length - VISIBLE_PROJECTS;
 
-  const featured = shownProjects.filter((project) => project.featured);
-  const rest = shownProjects.filter((project) => !project.featured);
+  const sectionProps = (id: string) => ({
+    id,
+    open: openId === id,
+    animate,
+    onHover,
+    onToggle,
+  });
 
   return (
     <LightboxContext.Provider value={setLightbox}>
       {lightbox && (
         <Lightbox image={lightbox} onClose={() => setLightbox(null)} />
       )}
-      <main className="flex flex-col gap-20 sm:gap-24 lg:gap-28 xl:gap-32">
-        <Section id="about" title="About" kicker="Who I am" delay={BLUR_FADE_DELAY}>
+      <main className="flex flex-col">
+        <Section {...sectionProps("about")} title="About" delay={BLUR_FADE_DELAY}>
           <About />
         </Section>
 
-        {experience.length > 0 && (
-          <Section id="experience" title="Experience" kicker="Where I've worked">
-            <EntryTimeline entries={experience} detailsOnHover />
+        {skillGroups.length > 0 && (
+          <Section {...sectionProps("skills")} title="Skills">
+            <dl className="flex flex-col">
+              {skillGroups.map((group) => (
+                <BlurFade inView key={group.label}>
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-3 border-t border-border py-6 sm:grid-cols-[9rem_1fr]">
+                    <dt className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
+                      {group.label}
+                    </dt>
+                    <dd className="flex flex-wrap gap-1.5">
+                      {group.items.map((item) => (
+                        <Tag key={item}>{item}</Tag>
+                      ))}
+                    </dd>
+                  </div>
+                </BlurFade>
+              ))}
+            </dl>
           </Section>
         )}
 
-        {research.length > 0 && (
-          <Section id="research" title="Research" kicker="Undergraduate research">
-            <EntryTimeline entries={research} detailsOnHover />
+        {experience.length > 0 && (
+          <Section {...sectionProps("experience")} title="Experience">
+            <EntryTimeline entries={experience} />
           </Section>
         )}
 
         {projects.length > 0 && (
-          <Section
-            id="projects"
-            title="Projects"
-            kicker={`${projects.length} selected`}
-          >
-            <div className="flex flex-col gap-4">
-              {featured.map((project, i) => (
-                <BlurFade inView key={project.name} delay={BLUR_FADE_DELAY * i}>
-                  <ProjectCard project={project} index={i} featured />
-                </BlurFade>
+          <Section {...sectionProps("projects")} title="Projects">
+            <div className="flex flex-col">
+              {shownProjects.map((project, i) => (
+                <ProjectRow key={project.name} project={project} index={i} />
               ))}
-
-              {rest.length > 0 && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {rest.map((project, i) => (
-                    <BlurFade
-                      inView
-                      key={project.name}
-                      delay={BLUR_FADE_DELAY * i}
-                      className="flex"
-                    >
-                      <ProjectCard
-                        project={project}
-                        index={featured.length + i}
-                      />
-                    </BlurFade>
-                  ))}
-                </div>
-              )}
 
               {foldedCount > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowAllProjects((open) => !open)}
                   aria-expanded={showAllProjects}
-                  className="group mt-2 inline-flex items-center justify-center gap-2 self-center rounded-full border border-border px-5 py-2.5 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+                  className="group mt-8 inline-flex items-center justify-center gap-2 self-center rounded-full border border-border px-5 py-2.5 font-mono text-label uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
                 >
                   {showAllProjects
                     ? "Show fewer"
@@ -1066,7 +1051,7 @@ export default function HomePage() {
         )}
 
         {education.length > 0 && (
-          <Section id="education" title="Education" kicker="In progress">
+          <Section {...sectionProps("education")} title="Education">
             <div className="flex flex-col gap-6">
               {education.map((entry) => (
                 <BlurFade inView key={entry.school}>
@@ -1110,6 +1095,20 @@ export default function HomePage() {
                             {entry.gpa && <span>GPA {entry.gpa}</span>}
                           </p>
                         )}
+                        {entry.clubs.length > 0 && (
+                          <p className="mt-3 text-[0.95rem] text-muted-foreground">
+                            {entry.clubs.map((club, index) => (
+                              <span key={club}>
+                                {index > 0 && (
+                                  <span aria-hidden="true" className="mx-2 text-border">
+                                    &middot;
+                                  </span>
+                                )}
+                                {club}
+                              </span>
+                            ))}
+                          </p>
+                        )}
                         {entry.coursework.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-1.5">
                             {entry.coursework.map((course) => (
@@ -1129,33 +1128,8 @@ export default function HomePage() {
           </Section>
         )}
 
-        {skillGroups.length > 0 && (
-          <Section id="skills" title="Skills" kicker="What I work with">
-            <dl className="flex flex-col">
-              {skillGroups.map((group) => (
-                <BlurFade inView key={group.label}>
-                  <div className="grid grid-cols-1 gap-x-8 gap-y-3 border-t border-border py-6 sm:grid-cols-[9rem_1fr]">
-                    <dt className="font-mono text-label uppercase tracking-[0.16em] text-muted-foreground">
-                      {group.label}
-                    </dt>
-                    <dd className="flex flex-wrap gap-1.5">
-                      {group.items.map((item) => (
-                        <Tag key={item}>{item}</Tag>
-                      ))}
-                    </dd>
-                  </div>
-                </BlurFade>
-              ))}
-            </dl>
-          </Section>
-        )}
-
         {awards.length + certifications.length > 0 && (
-          <Section
-            id="credentials"
-            title="Credentials"
-            kicker="Awards & certifications"
-          >
+          <Section {...sectionProps("credentials")} title="Credentials">
             <div className="grid grid-cols-1 gap-x-12 gap-y-10 sm:grid-cols-2">
               {awards.length > 0 && (
                 <BlurFade inView>

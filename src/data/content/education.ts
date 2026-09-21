@@ -10,6 +10,7 @@ export const education = [
     logo: "/logos/ut-tennessee-t.png",
     logoAlt: "University of Tennessee logo",
     end: "Expected Fall 2028",
+    clubs: ["EcoCAR", "Hack4Impact", "Book to Build"],
     coursework: [],
   },
 ] satisfies Education[];

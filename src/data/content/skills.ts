@@ -1,13 +1,15 @@
 import type { Skills } from "../schema";
 
 export const skills = {
-  languages: ["JavaScript", "Python", "C++", "MATLAB"],
-  frameworks: ["FastAPI", "Office.js", "LangChain"],
+  languages: ["Python", "JavaScript", "C++", "MATLAB"],
+  frameworks: ["FastAPI", "Office.js", "LangChain", "spaCy", "OpenCV", "Tkinter"],
   tools: [
-    "REST APIs",
     "Microsoft Graph API",
+    "MSAL/OAuth",
+    "REST APIs",
+    "Qdrant",
     "Git/GitHub",
     "UNIX/Linux terminal",
-    "Qdrant",
+    "Zapier",
   ],
 } satisfies Skills;

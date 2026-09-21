@@ -5,7 +5,6 @@ import { certifications } from "./content/certifications";
 import { education } from "./content/education";
 import { experience } from "./content/experience";
 import { projects } from "./content/projects";
-import { research } from "./content/research";
 import { skills } from "./content/skills";
 import { siteContentSchema } from "./schema";
 
@@ -20,7 +19,6 @@ export const siteContent = siteContentSchema.parse({
   basics,
   about,
   experience,
-  research,
   projects,
   education,
   skills,

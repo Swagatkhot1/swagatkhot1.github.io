@@ -2,38 +2,25 @@ import type { About } from "../schema";
 
 /** About section: opening lede, current-work blocks, and off-hours interests. */
 export const about = {
-  lede: "I'm Swagat. I automate the work that shouldn't need a person, and I build new things with software once it's out of the way.",
-  ledeEmphasis: "automate",
+  lede: "I'm Swagat Khot. I build full-stack apps and AI workflows. Founder of AdviseAssist, an add-in that gets academic advisors through email faster, and researcher on human–AI teaming at ARCS Lab.",
+  ledeEmphasis: "Founder of AdviseAssist",
   blocks: [
-    {
-      label: "Research",
-      lead: "HAMMER",
-      text: "a neural model that predicts how metal behaves during hot forging — and the uncertainty estimates that say when to trust it.",
-    },
     {
       label: "Building",
       lead: "AdviseAssist",
-      text: "an Outlook add-in that helps university academic advisors work through student email. In process for a fall pilot.",
+      text: "Office.js + FastAPI, Graph API for the inbox, PII scrubbed before the model.",
     },
     {
-      label: "Tooling",
-      lead: "Claude and Cursor",
-      text: "I keep current with what AI tooling can actually do, and work these into how I build day to day.",
+      label: "Research",
+      lead: "ARCS Lab",
+      text: "AI teammates in the ARMA 3 simulator, and how people work with them.",
     },
     {
       label: "Learning",
       lead: "CodePath AI 201",
-      text: "enrolling now — I pick up a new skill whenever the next project needs one.",
+      text: "Enrolled now.",
     },
   ],
   interestsLabel: "Off hours",
-  interests: [
-    "Basketball",
-    "Soccer",
-    "Cricket",
-    "Badminton",
-    "Pickleball",
-    "Table tennis",
-    "Gym",
-  ],
+  interests: ["Soccer", "Cricket", "Working out"],
 } satisfies About;

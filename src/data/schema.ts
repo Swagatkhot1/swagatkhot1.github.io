@@ -80,21 +80,6 @@ export const siteContentSchema = z.object({
       images: imageList,
     }),
   ),
-  research: z.array(
-    z.object({
-      org: z.string().min(1),
-      role: z.string().min(1),
-      advisor: z.string().min(1).optional(),
-      logo: assetUrl.optional(),
-      logoAlt: z.string().min(1).optional(),
-      url: z.string().url().optional(),
-      start: z.string().min(1),
-      end: z.string().min(1),
-      bullets: z.array(z.string().min(1)),
-      metrics: metricList,
-      images: imageList,
-    }),
-  ),
   projects: z.array(
     z.object({
       name: z.string().min(1),
@@ -121,6 +106,7 @@ export const siteContentSchema = z.object({
       url: z.string().url().optional(),
       start: z.string().min(1).optional(),
       end: z.string().min(1),
+      clubs: z.array(z.string().min(1)).default([]),
       coursework: z.array(z.string().min(1)),
     }),
   ),
@@ -151,7 +137,6 @@ type SiteContentInput = z.input<typeof siteContentSchema>;
 export type Basics = SiteContentInput["basics"];
 export type About = SiteContentInput["about"];
 export type Experience = SiteContentInput["experience"][number];
-export type Research = SiteContentInput["research"][number];
 export type Project = SiteContentInput["projects"][number];
 export type Education = SiteContentInput["education"][number];
 export type Skills = SiteContentInput["skills"];

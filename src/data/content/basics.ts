@@ -4,8 +4,9 @@ import type { Basics } from "../schema";
 export const basics = {
   name: "Swagat Khot",
   title: "Computer Science Student",
+  /** No longer shown in the sidebar; still the page's meta description. */
   tagline:
-    "Computer science student at UT Knoxville. I build software around the people who have to use it, and study the machine learning underneath.",
+    "Sophomore in computer science at UT Knoxville. I build software that solves a real problem, and automate the rest.",
   email: "Skhot@vols.utk.edu",
   location: "Knoxville, TN",
   links: [

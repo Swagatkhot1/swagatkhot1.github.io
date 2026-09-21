@@ -3,8 +3,6 @@
 @plugin "@tailwindcss/typography";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/jetbrains-mono";
-@import "@fontsource-variable/newsreader";
-@import "@fontsource-variable/newsreader/wght-italic.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -43,9 +41,11 @@
      micro-labels keep the same advance width. */
   --font-sans: 'Geist Variable', sans-serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
-  /* Newsreader is a text-first serif rather than a display one, so headings,
-     ledes and pull-quotes stay readable at the sizes this layout sets them. */
-  --font-serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
+  /* One family for the whole page: the display slots (lede, section titles,
+     the name in the rail, project names) use Geist at a light weight rather
+     than a second, serif face. `--font-serif` keeps its name so the
+     `font-serif` utility still marks "display type" throughout the markup. */
+  --font-serif: 'Geist Variable', sans-serif;
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-background: var(--background);
@@ -194,12 +194,12 @@
     display: none;
   }
 
-  /* Newsreader sits lighter and wider than the display serif it replaced, so
-     the optical pull-in is gentler and the weight is nudged up — at 400 the
-     large headings read thin against the body sans. */
+  /* Display type is Geist at 300: light enough that the large sizes read as
+     air rather than weight, with a tighter pull-in than the body copy because
+     big sans text sets loose otherwise. */
   .font-serif {
-    font-weight: 450;
-    letter-spacing: -0.006em;
+    font-weight: 300;
+    letter-spacing: -0.02em;
     font-feature-settings: "liga" 1, "kern" 1;
   }
 

@@ -1,40 +1,40 @@
 import type { Project } from "../schema";
 
 /**
- * Project cards, in display order. The first few show on load and the rest sit
+ * Project cards, in display order: software first, then hardware and the
+ * Engineering Fundamentals builds. The first few show on load and the rest sit
  * behind the "View more" toggle (the cutoff is `VISIBLE_PROJECTS` in
- * HomePage.tsx), so put the software work first. Set `featured: true` only when
- * there is media worth a tall panel; otherwise the card sits in the grid.
+ * HomePage.tsx). Set `featured: true` only when there is media worth a wide
+ * card; otherwise the card takes one grid cell.
  */
 export const projects = [
   {
-    name: "Vol Wash",
-    blurb: "A sensor that tells you which washers and dryers are actually free, in real time.",
-    stack: ["SW-420 vibration sensor", "ESP32"],
-    featured: true,
+    name: "LectureLoop",
+    blurb: "Turns a lecture's slides into a study page of timestamped YouTube explanations, in the order the class covered them.",
+    stack: ["Multimodal LLM", "YouTube captions"],
     highlights: [
-      "An SW-420 vibration sensor reads whether a machine is running; an ESP32 serves that live status to a web page.",
-      "Placed 4th out of 9 teams.",
-    ],
-    metrics: [{ value: "4th / 9", label: "teams" }],
-    images: [
-      {
-        src: "/projects/vol-wash-cover.jpg",
-        // The poster board is the subject, so the panel letterboxes rather
-        // than cropping the sides off it.
-        fit: "contain" as const,
-        alt: "Vol Wash poster and live demo setup at the project showcase",
-      },
+      "Built for students who leave a lecture confused: upload the slides, get back the best YouTube explanation for each topic, in class order.",
+      "A multimodal model reads the slides — including code in screenshots — finds matching videos, and reads their captions to pinpoint the exact minutes where each topic is taught, so you watch the five minutes that matter instead of a 40-minute video.",
     ],
   },
   {
-    name: "Basketball Shot Detection & Trajectory Prediction",
-    blurb: "Follows a basketball through video footage and calls the shot before it lands.",
+    name: "Shot Tracker",
+    blurb: "Follows a basketball through video and calls the shot before it reaches the rim.",
     stack: ["Python", "OpenCV", "Polynomial Regression"],
     highlights: [
       "Tracks the ball frame by frame with OpenCV, fits its arc with polynomial regression, and classifies the shot outcome from that curve.",
       "Predicts make or miss before the ball reaches the rim.",
     ],
+  },
+  {
+    name: "Finance Tracker",
+    blurb: "A local-first desktop tracker for debit and credit spending, with no account to sign into.",
+    stack: ["Python", "Tkinter", "Matplotlib"],
+    highlights: [
+      "Persistent local storage for debit and credit transactions, with category-based spending breakdowns visualized in-app.",
+      "1st place, Coding & Programming, FBLA state level.",
+    ],
+    metrics: [{ value: "1st", label: "FBLA state" }],
   },
   {
     name: "Chess Nonprofit Site Redesign",
@@ -48,14 +48,27 @@ export const projects = [
     metrics: [{ value: "2nd", label: "FBLA state" }],
   },
   {
-    name: "Finance Tracker",
-    blurb: "A local-first desktop tracker for debit and credit spending, with no account to sign into.",
-    stack: ["Python", "Tkinter", "Matplotlib"],
+    name: "Vol Wash",
+    blurb: "A sensor that tells you which washers and dryers are actually free, in real time.",
+    stack: ["ESP32", "C++", "SW-420 vibration sensor"],
+    featured: true,
     highlights: [
-      "Persistent local storage for debit and credit transactions, with category-based spending breakdowns visualized in-app.",
-      "1st place, Coding & Programming, FBLA state level.",
+      "An SW-420 vibration sensor tells whether a machine is running — 95% detection accuracy in bench testing — and an ESP32 streams that live status to a web page over Wi-Fi.",
+      "Placed 4th out of 9 teams at Book to Build.",
     ],
-    metrics: [{ value: "1st", label: "FBLA state" }],
+    metrics: [
+      { value: "95%", label: "detection accuracy" },
+      { value: "4th / 9", label: "teams" },
+    ],
+    images: [
+      {
+        src: "/projects/vol-wash-cover.jpg",
+        // The poster board is the subject, so the panel letterboxes rather
+        // than cropping the sides off it.
+        fit: "contain" as const,
+        alt: "Vol Wash poster and live demo setup at the project showcase",
+      },
+    ],
   },
   {
     name: "Resume Tracker",
