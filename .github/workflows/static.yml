@@ -49,11 +49,11 @@ jobs:
       - name: Build
         env:
           GITHUB_PAGES: "true"
-          # Project repos are served from https://<user>.github.io/<repo>/, so
-          # every asset needs the repo name as a prefix. Delete both of these
-          # if you move to a user site or a custom domain.
-          BASE_PATH: "/${{ github.event.repository.name }}"
-          SITE_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          # This is a user site (the repo is named <user>.github.io), so Pages
+          # serves it from the root and no BASE_PATH prefix is needed. A
+          # project repo would need BASE_PATH: "/${{ github.event.repository.name }}"
+          # so that every asset resolves under /<repo>/.
+          SITE_URL: "https://${{ github.repository_owner }}.github.io"
         run: pnpm build
 
       - name: Upload artifact
