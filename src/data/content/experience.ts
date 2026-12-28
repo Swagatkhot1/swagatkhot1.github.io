@@ -1,10 +1,23 @@
 import type { Experience } from "../schema";
 
 /**
- * Jobs, internships and research appointments, in résumé order: the founder
- * role leads even though the lab appointment starts later.
+ * Jobs, internships and research appointments. Incoming roles first, then
+ * résumé order: the founder role leads even though the lab appointment starts
+ * later.
  */
 export const experience = [
+  {
+    org: "Pilot",
+    role: "Process Automation Intern",
+    end: "Incoming",
+    bullets: [],
+  },
+  {
+    org: "Vol Intern",
+    role: "Innovation and Technology",
+    end: "Incoming",
+    bullets: [],
+  },
   {
     org: "AdviseAssist",
     role: "Founder — Haslam Summer Studio, UT Knoxville",

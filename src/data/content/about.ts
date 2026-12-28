@@ -2,7 +2,7 @@ import type { About } from "../schema";
 
 /** About section: opening lede, current-work blocks, and off-hours interests. */
 export const about = {
-  lede: "I'm Swagat Khot. I build full-stack apps and AI workflows. Founder of AdviseAssist, an add-in that gets academic advisors through email faster, and researcher on human–AI teaming at ARCS Lab.",
+  lede: "I'm Swagat Khot. I build full-stack apps and AI workflows. Founder of AdviseAssist, an add-in that gets academic advisors through email faster, and researcher on human–AI teaming at ARCS Lab. Incoming Process Automation Intern at Pilot.",
   ledeEmphasis: "Founder of AdviseAssist",
   blocks: [
     {

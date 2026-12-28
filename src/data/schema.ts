@@ -73,8 +73,10 @@ export const siteContentSchema = z.object({
       logo: assetUrl.optional(),
       logoAlt: z.string().min(1).optional(),
       url: z.string().url().optional(),
-      start: z.string().min(1),
+      /** Omitted for a role that has not started; `end` is then "Incoming". */
+      start: z.string().min(1).optional(),
       end: z.string().min(1),
+      /** May be empty, in which case the row has nothing to expand. */
       bullets: z.array(z.string().min(1)),
       metrics: metricList,
       images: imageList,

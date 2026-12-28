@@ -731,6 +731,13 @@ function EntryTimeline({ entries }: { entries: readonly TimelineEntry[] }) {
  */
 function EntryRow({ entry, index }: { entry: TimelineEntry; index: number }) {
   const isCurrent = /present/i.test(entry.end);
+  const isIncoming = !entry.start;
+  // A role that has not started has nothing to say yet, so its row is a plain
+  // header rather than a disclosure that opens onto an empty panel.
+  const hasDetails =
+    entry.bullets.length > 0 ||
+    (entry.metrics?.length ?? 0) > 0 ||
+    (entry.images?.length ?? 0) > 0;
   const [open, setOpen] = useState(false);
   const panelId = panelIdFor(entry.org, entry.role);
 
@@ -744,7 +751,12 @@ function EntryRow({ entry, index }: { entry: TimelineEntry; index: number }) {
             className="z-10 size-11 shrink-0 flex-none overflow-hidden rounded-full border border-border bg-white object-contain p-1.5 ring-4 ring-background"
           />
         ) : (
-          <div className="z-10 size-11 shrink-0 flex-none rounded-full border border-border bg-card ring-4 ring-background" />
+          <div
+            aria-hidden="true"
+            className="z-10 flex size-11 shrink-0 flex-none items-center justify-center rounded-full border border-border bg-card font-serif text-lg leading-none text-muted-foreground ring-4 ring-background"
+          >
+            {entry.org.charAt(0)}
+          </div>
         )}
       </TimelineConnectItem>
 
@@ -758,18 +770,23 @@ function EntryRow({ entry, index }: { entry: TimelineEntry; index: number }) {
               assistive tech sees, and the org link stops the click so it
               still opens the site rather than the row. */}
           <header
-            onClick={() => setOpen((was) => !was)}
-            className="group/row flex cursor-pointer items-start gap-4"
+            onClick={hasDetails ? () => setOpen((was) => !was) : undefined}
+            className={cn(
+              "group/row flex items-start gap-4",
+              hasDetails && "cursor-pointer",
+            )}
           >
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <time className="font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
-                {entry.start} — {entry.end}
-              </time>
-              {isCurrent && (
+              {entry.start && (
+                <time className="font-mono text-label uppercase tracking-[0.14em] text-muted-foreground">
+                  {entry.start} — {entry.end}
+                </time>
+              )}
+              {(isCurrent || isIncoming) && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 px-2 py-0.5 font-mono text-label-sm uppercase tracking-[0.14em] text-brand">
                   <span className="size-1 rounded-full bg-brand" />
-                  Current
+                  {isIncoming ? entry.end : "Current"}
                 </span>
               )}
             </div>
@@ -804,25 +821,29 @@ function EntryRow({ entry, index }: { entry: TimelineEntry; index: number }) {
             </div>
             </div>
 
-            <RowToggle
-              open={open}
-              panelId={panelId}
-              label={entry.org}
-              onToggle={() => setOpen((was) => !was)}
-            />
+            {hasDetails && (
+              <RowToggle
+                open={open}
+                panelId={panelId}
+                label={entry.org}
+                onToggle={() => setOpen((was) => !was)}
+              />
+            )}
           </header>
 
-          <Collapsible id={panelId} open={open}>
-            <div className="flex flex-col gap-4 pt-5">
-              {entry.metrics && entry.metrics.length > 0 && (
-                <Metrics metrics={entry.metrics} />
-              )}
-              <Bullets items={entry.bullets} />
-              {entry.images && entry.images.length > 0 && (
-                <ImageGallery images={entry.images} />
-              )}
-            </div>
-          </Collapsible>
+          {hasDetails && (
+            <Collapsible id={panelId} open={open}>
+              <div className="flex flex-col gap-4 pt-5">
+                {entry.metrics && entry.metrics.length > 0 && (
+                  <Metrics metrics={entry.metrics} />
+                )}
+                <Bullets items={entry.bullets} />
+                {entry.images && entry.images.length > 0 && (
+                  <ImageGallery images={entry.images} />
+                )}
+              </div>
+            </Collapsible>
+          )}
         </article>
       </BlurFade>
     </TimelineItem>
