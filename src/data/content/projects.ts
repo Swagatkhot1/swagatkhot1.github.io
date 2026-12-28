@@ -18,6 +18,20 @@ export const projects = [
     ],
   },
   {
+    name: "Vol Eats",
+    blurb: "A mobile-first web app that helps UT students hit their calorie and macro targets with what the dining halls are serving that day.",
+    stack: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
+    repo: "https://github.com/pgovindu08/vol-eats",
+    highlights: [
+      "2nd place in Software Development at VolHacks, November 2026, built with a team.",
+      "Wrote the core logic: daily calorie and macro targets from the Mifflin-St Jeor equation, with a 500-calorie deficit to lose fat or a 300-calorie surplus to build muscle, plus the diet and allergen filters and budget math.",
+      "Set up the app's architecture: the data types, a typed API client that every screen goes through, and an in-browser mock API, so the app could be built and demoed before the real routes existed.",
+      "Designed and built the UI: onboarding, a Today screen with rings for what is left, a meal log with a week calendar, and a Food tab that sorts dining spots by walking distance.",
+      "The live menus come from a teammate's scraper, which a GitHub Action reruns every two hours.",
+    ],
+    metrics: [{ value: "2nd", label: "VolHacks, Software Development" }],
+  },
+  {
     name: "Shot Tracker",
     blurb: "Follows a basketball through video and calls the shot before it reaches the rim.",
     stack: ["Python", "OpenCV", "Polynomial Regression"],

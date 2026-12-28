@@ -2,6 +2,11 @@ import type { Award } from "../schema";
 
 export const awards = [
   {
+    name: "Vol Eats — 2nd place, Software Development",
+    org: "VolHacks",
+    date: "November 2026",
+  },
+  {
     name: "Coding & Programming — 1st place",
     org: "FBLA, state level",
   },

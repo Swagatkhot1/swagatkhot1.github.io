@@ -1,8 +1,8 @@
 import type { Skills } from "../schema";
 
 export const skills = {
-  languages: ["Python", "JavaScript", "C++", "MATLAB"],
-  frameworks: ["FastAPI", "Office.js", "LangChain", "spaCy", "OpenCV", "Tkinter"],
+  languages: ["Python", "JavaScript", "TypeScript", "C++", "MATLAB"],
+  frameworks: ["FastAPI", "Next.js", "React", "Office.js", "LangChain", "spaCy", "OpenCV", "Tkinter"],
   tools: [
     "Microsoft Graph API",
     "MSAL/OAuth",
